@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#F2EBDD">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<title>六十四卦 · 离线转盘</title>
+<style>
+:root{
+  --paper:#F2EBDD;
+  --paper2:#FBF7EC;
+  --ink:#241F1A;
+  --ink2:#5C5348;
+  --mute:#948B7E;
+  --line:#E0D6C2;
+  --seal:#A83C32;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  min-height:100svh;
+  background:
+    radial-gradient(120% 60% at 50% -10%, #FCF8EE 0%, rgba(252,248,238,0) 62%),
+    var(--paper);
+  color:var(--ink);
+  font-family:"Kaiti SC","KaiTi","STKaiti","Noto Serif CJK SC","Songti SC",serif;
+  overscroll-behavior:none;
+  -webkit-text-size-adjust:100%;
+}
+.app{
+  max-width:520px;margin:0 auto;
+  padding:calc(10px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;min-height:100svh;
+}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+h1{
+  margin:0;font-size:21px;font-weight:600;letter-spacing:.22em;
+  text-indent:.22em;line-height:1.2;
+}
+.sub{margin:5px 0 0;font-size:10px;letter-spacing:.16em;color:var(--mute)}
+.icon-btn{
+  flex:none;width:34px;height:34px;border-radius:50%;
+  border:1px solid var(--line);background:var(--paper2);color:var(--ink2);
+  font-size:15px;line-height:1;display:grid;place-items:center;
+  font-family:inherit;cursor:pointer;padding:0;
+}
+.icon-btn:active{transform:scale(.95)}
+
+.result{text-align:center;width:100%;min-height:64px;display:flex;flex-direction:column;justify-content:center;margin:0}
+#resultName{
+  font-size:25px;font-weight:600;letter-spacing:.08em;line-height:1.25;
+  transition:opacity .18s;
+}
+#resultName.pop{animation:pop .42s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{0%{transform:scale(.9);opacity:.3}60%{transform:scale(1.04);opacity:1}100%{transform:scale(1)}}
+#resultMeta{margin-top:4px;font-size:11px;letter-spacing:.08em;color:var(--mute)}
+
+.stage{position:relative;flex:1;width:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;margin:0 0 4px;min-height:0}
+#wheel{display:block;border-radius:50%;touch-action:manipulation;cursor:pointer}
+.wheelwrap{position:relative;line-height:0;display:block}
+.pointer{
+  position:absolute;top:0;left:50%;transform:translate(-50%,-3px);
+  width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;
+  border-top:17px solid var(--ink);z-index:2;pointer-events:none;
+  filter:drop-shadow(0 1px 2px rgba(40,30,20,.35));
+}
+.go{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:24%;aspect-ratio:1/1;border-radius:50%;border:1px solid var(--line);
+  background:linear-gradient(180deg,#FFFDF7,#F2EAD9);
+  color:var(--ink);font-family:inherit;font-size:clamp(13px,4.2vw,17px);
+  letter-spacing:.12em;text-indent:.12em;
+  box-shadow:0 2px 10px rgba(60,48,32,.16),inset 0 1px 0 #fff;
+  cursor:pointer;z-index:3;display:grid;place-items:center;padding:0;
+  transition:transform .12s ease,box-shadow .12s ease;
+}
+.go:active{transform:translate(-50%,-50%) scale(.96);box-shadow:0 1px 5px rgba(60,48,32,.2)}
+.go[disabled]{opacity:.5;box-shadow:none}
+
+.history{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:26px;margin-top:auto;padding-top:8px}
+.hlabel{font-size:10px;letter-spacing:.16em;color:var(--mute);margin-right:2px}
+.chip{
+  border:1px solid var(--line);background:rgba(251,247,236,.7);color:var(--ink2);
+  border-radius:999px;padding:3px 9px;font-size:11px;font-family:inherit;
+  letter-spacing:.06em;cursor:pointer;
+}
+.chip:active{background:#F0E7D5}
+.empty{font-size:11px;color:var(--mute);letter-spacing:.06em}
+footer{padding-top:10px;text-align:center;font-size:10px;color:var(--mute);letter-spacing:.08em}
+
+.sheet{
+  position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(36,31,26,.42);opacity:0;pointer-events:none;transition:opacity .2s ease;
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.sheet.on{opacity:1;pointer-events:auto}
+.card{
+  width:100%;max-width:520px;background:var(--paper2);
+  border-radius:22px 22px 0 0;padding:20px 20px calc(18px + env(safe-area-inset-bottom));
+  transform:translateY(18px);transition:transform .26s cubic-bezier(.2,.85,.3,1);
+  max-height:88svh;overflow:auto;box-shadow:0 -8px 30px rgba(40,30,20,.14);
+}
+.sheet.on .card{transform:none}
+.cardhead{display:flex;gap:14px;align-items:center}
+.hex{display:flex;flex-direction:column;gap:4px;width:54px;flex:none}
+.hline{display:flex;gap:9px;height:5px}
+.hline .bar{flex:1;background:var(--ink);border-radius:1px}
+.ct{min-width:0;flex:1}
+.cfull{font-size:20px;font-weight:600;letter-spacing:.06em;line-height:1.3}
+.csub{margin-top:4px;font-size:11px;color:var(--mute);letter-spacing:.06em}
+.level{
+  display:inline-block;margin-top:7px;padding:2px 9px;border-radius:999px;
+  font-size:11px;letter-spacing:.12em;color:#FBF7EC;background:#4A6076;
+}
+.sect{display:flex;gap:10px;margin-top:15px}
+.tag{
+  flex:none;width:19px;height:19px;margin-top:2px;border:1px solid var(--line);border-radius:4px;
+  display:grid;place-items:center;font-size:11px;color:var(--mute);background:#F6F0E2;
+}
+.sect p{margin:0;font-size:14px;line-height:1.9;color:#3A332B;letter-spacing:.02em}
+.actions{display:flex;gap:10px;margin-top:18px}
+.actions button{
+  flex:1;height:46px;border-radius:12px;font-family:inherit;font-size:15px;
+  letter-spacing:.1em;cursor:pointer;border:1px solid transparent;
+}
+.primary{background:var(--seal);color:#FFF8EF;border-color:var(--seal)!important;box-shadow:0 2px 10px rgba(168,60,50,.22)}
+.primary:active{transform:translateY(1px)}
+.ghost{background:transparent;border-color:var(--line)!important;color:var(--ink2)}
+.fine{margin:13px 0 0;font-size:10px;line-height:1.7;color:var(--mute);text-align:center;letter-spacing:.04em}
+
+#settingsCard h2{margin:2px 0 6px;font-size:16px;letter-spacing:.16em;font-weight:600}
+.row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink2);
+}
+.row:last-of-type{border-bottom:0}
+.row input[type=checkbox]{width:20px;height:20px;accent-color:var(--seal);margin:0}
+.mini{
+  border:1px solid var(--line);background:transparent;color:var(--ink2);
+  border-radius:9px;padding:6px 14px;font-family:inherit;font-size:12px;cursor:pointer;
+}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;flex:none}
+.segbtn{
+  border:0;background:transparent;color:var(--ink2);font-family:inherit;
+  font-size:12px;letter-spacing:.06em;padding:6px 12px;cursor:pointer;
+}
+.segbtn.on{background:var(--ink);color:var(--paper2)}
+@media (max-height:700px){
+  .result{min-height:54px}
+  #resultName{font-size:22px}
+  .sect p{font-size:13.5px;line-height:1.8}
+}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-title" content="六十四卦">
+<meta name="application-name" content="六十四卦">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>六十四卦</h1>
+      <p class="sub">文王卦序 · 离线起卦</p>
+    </div>
+    <button class="icon-btn" id="settingsBtn" aria-label="设置">⚙</button>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="result" aria-live="polite">
+      <div id="resultName">静待一转</div>
+      <div id="resultMeta">点转盘或「起卦」开始</div>
+    </div>
+    <div class="wheelwrap">
+      <canvas id="wheel"></canvas>
+      <div class="pointer" aria-hidden="true"></div>
+      <button class="go" id="goBtn">起卦</button>
+    </div>
+  </div>
+
+  <div class="history">
+    <span class="hlabel">最近</span>
+    <div id="history" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    <span class="empty" id="historyEmpty">还没有记录</span>
+  </div>
+
+  <footer>离线运行 · 数据只存在本机</footer>
+</div>
+
+<div class="sheet" id="resultSheet" role="dialog" aria-modal="true" aria-labelledby="cFull">
+  <div class="card">
+    <div class="cardhead">
+      <div class="hex" id="hexBox" aria-hidden="true"></div>
+      <div class="ct">
+        <div class="cfull" id="cFull">—</div>
+        <div class="csub" id="cSub">—</div>
+        <div><span class="level" id="cLevel">—</span></div>
+      </div>
+    </div>
+    <div class="sect"><div class="tag">象</div><p id="cEmblem"></p></div>
+    <div class="sect"><div class="tag">断</div><p id="cAdvice"></p></div>
+    <div class="actions">
+      <button class="ghost" id="closeBtn">关闭</button>
+      <button class="primary" id="againBtn">再抽一次</button>
+    </div>
+    <p class="fine">解读为通俗归纳，非某一流派定本 · 六十四卦每次等概率</p>
+  </div>
+</div>
+
+<div class="sheet" id="settingsSheet" role="dialog" aria-modal="true">
+  <div class="card" id="settingsCard">
+    <h2>设置</h2>
+    <label class="row"><span>抽完自动弹出解读</span><input type="checkbox" id="cfgAuto"></label>
+    <label class="row"><span>触感反馈</span><input type="checkbox" id="cfgHaptic"></label>
+    <div class="row"><span>盘面显示</span>
+      <div class="seg">
+        <button class="segbtn" data-mode="bars">卦象</button>
+        <button class="segbtn" data-mode="names">卦名</button>
+      </div>
+    </div>
+    <div class="row"><span>起卦记录</span><button class="mini" id="clearBtn">清空</button></div>
+    <p class="fine">在浏览器菜单里选「添加到主屏幕」，就能像 App 一样离线使用；记录存在本机浏览器里，清理网站数据会一起清掉。</p>
+    <div class="actions"><button class="primary" id="okBtn">好</button></div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- 基础数据 ---------- */
+var IMG = {乾:'天',兑:'泽',离:'火',震:'雷',巽:'风',坎:'水',艮:'山',坤:'地'};
+/* 三爻自下而上，1 为阳 0 为阴 */
+var BITS = {乾:[1,1,1],兑:[1,1,0],离:[1,0,1],震:[1,0,0],巽:[0,1,1],坎:[0,1,0],艮:[0,0,1],坤:[0,0,0]};
+/* 五行取色（宣纸底上的矿物色）：[色相, 饱和度, 明度] */
+var PAL = {
+  乾:[42,38,72], 兑:[38,32,63], 离:[10,42,74], 震:[150,22,66],
+  巽:[148,20,78], 坎:[208,26,72], 艮:[28,22,63], 坤:[36,18,77]
+};
+var TRIG = ['乾','兑','离','震','巽','坎','艮','坤'];
+var LEVEL_COLOR = {'上上':'#A83C32','上':'#B0702E','中上':'#2F6B4F','中':'#4A6076','中下':'#6E6355','下':'#7A5A5A'};
+
+/* 序号, 卦名, 上卦, 下卦, 等级, 象征, 断语 */
+var DATA = [
+[1,'乾','乾','乾','上上','纯阳刚健，天道运行不息，正当盛时。','主动进取，但别把强横当本事，留三分余地。'],
+[2,'坤','坤','坤','上上','纯阴厚德，承载万物，以柔顺成事。','跟随而不争夺，把根基打厚，功劳自会记在你名下。'],
+[3,'屯','坎','震','中下','万物初生，云雷交动，起步处处艰难。','先立秩序再谈扩张，找可靠的帮手，别急着求成。'],
+[4,'蒙','艮','坎','中下','山下出泉，蒙昧未开，疑而求教才明。','承认不懂，找对的人问一次，胜过自己摸索十次。'],
+[5,'需','坎','乾','上','云上于天，时雨未至，时机还没成熟。','把等待当准备，功课做足，别硬闯。'],
+[6,'讼','乾','坎','中下','天与水违行，彼此分歧，争执已起。','中途止损比争到底划算，找个中立的第三方。'],
+[7,'师','坤','坎','上','地中有水，兵众之象，要纪律与统率。','定好规则和主帅再动手，队里不能有两个声音。'],
+[8,'比','坎','坤','上上','水在地上，亲密无间，众人相依。','主动靠近值得的人，先给出诚意，关系才立得住。'],
+[9,'小畜','巽','乾','中上','风行天上，云聚未雨，力量尚小只能积蓄。','小步积累，别在这里押上全部，等量变到质变。'],
+[10,'履','乾','兑','中上','上天下泽，踩着虎尾走路，险中求通。','规矩和分寸就是护身符，姿态放低，路自然宽。'],
+[11,'泰','坤','乾','上上','天地交而万物通，上下同心，正是顺境。','顺时把事办成、把关系修好，别在顺境里松懈。'],
+[12,'否','乾','坤','下','天地不交，闭塞不通，沟通已经断了。','此时不作为就是作为，守住底线，等通道重开。'],
+[13,'同人','乾','离','中上','天与火同明，志同道合者相聚。','找同频的人合作，公开坦荡，别拉小圈子。'],
+[14,'大有','离','乾','上上','火在天上，光明普照，所有丰盛。','拥有越多越要分出去，谦和是保住成果的唯一办法。'],
+[15,'谦','坤','艮','上上','地中有山，高而不显，谦下反而受益。','把功劳让出去一半，位置反而更稳。'],
+[16,'豫','震','坤','中上','雷出地奋，和乐而动，人心振奋。','顺势造势，但别沉溺安逸，乐极要想到收尾。'],
+[17,'随','兑','震','上','泽中有雷，随时而动，跟随大势。','选对要跟的人或趋势，跟紧了别三心二意。'],
+[18,'蛊','艮','巽','中下','山下有风，物腐生虫，积弊待治。','直面烂摊子，从根上改，拖一天成本翻一倍。'],
+[19,'临','坤','兑','上','泽上有地，居高临下，正是督察之时。','下去看真实情况，用教导代替指责。'],
+[20,'观','巽','坤','中上','风行地上，观察四方，以德示人。','先看再动，把自己做成榜样，比说教有用。'],
+[21,'噬嗑','离','震','中','雷电相合，咬合而通，障碍必须咬碎。','该硬的环节别含糊，明确规则、果断处置。'],
+[22,'贲','艮','离','中上','山下有火，文饰光明，装点而不失本。','把形式做好，但别为好看牺牲实质。'],
+[23,'剥','艮','坤','下','山附于地，剥落将尽，根基正在被侵蚀。','停止扩张，守住最后一块阵地，别去接落下来的刀。'],
+[24,'复','坤','震','上','雷在地中，一阳来复，转机刚出现。','从小处重启，别急着放大，让势自己长起来。'],
+[25,'无妄','乾','震','中','天下雷行，真实无妄，不妄动而自正。','按本分做事，别投机；出意外先查自己有无妄动。'],
+[26,'大畜','艮','乾','上','山中有天，蓄养宏大，厚积待发。','把资源和本事屯起来，时机不到不要出手。'],
+[27,'颐','艮','震','中上','山下有雷，颐养之道，要看养的是什么。','管好嘴和胃口，也看清谁在靠你养。'],
+[28,'大过','兑','巽','中下','泽灭木，栋梁弯曲，承重已过极限。','减负或换梁，别硬撑；必要时用非常手段。'],
+[29,'坎','坎','坎','下','水流重险，险而又险，唯诚信可渡。','不挣扎不冒进，沿着最稳的路径一步步走。'],
+[30,'离','离','离','中上','明两作离，火附于物，光明需要依托。','找到可以依附的载体，保持清醒，别让热情烧空。'],
+[31,'咸','兑','艮','上上','山上有泽，两气感应，无心之感最真。','以诚相感，别算计；感情和合作都吃这一套。'],
+[32,'恒','震','巽','上','雷风相与，久而不变，恒守其道。','把简单的事长期做，别频繁换方向。'],
+[33,'遁','乾','艮','中上','天下有山，君子远避，退得其时。','该撤就撤，退得体面就是赢，别恋战。'],
+[34,'大壮','震','乾','上','雷在天上，阳刚壮盛，力量外露。','有力而不滥用，守正才不会伤人伤己。'],
+[35,'晋','离','坤','上','火出地上，光明渐进，晋升有望。','顺着上升通道走，多让人看见你的成绩。'],
+[36,'明夷','坤','离','中下','明入地中，光明受伤，锋芒要收。','藏住本事，外表糊涂一点，等天亮再说话。'],
+[37,'家人','巽','离','上','风自火出，家道正而天下定。','先把内部规矩理顺，家和了外面才顺。'],
+[38,'睽','离','兑','中下','上火下泽，志不同而相违。','求同存异，先做成小事，再谈共识。'],
+[39,'蹇','坎','艮','下','山上有水，跛足难行，前路阻塞。','停下反身修德，绕路或求助，比硬闯省力。'],
+[40,'解','震','坎','上','雷雨作解，险难消散，宜决不宜拖。','趁势把结解开，该放的放，别留尾巴。'],
+[41,'损','艮','兑','中上','山下有泽，损下益上，减损以成全。','主动舍掉次要的，换核心的；先减再增。'],
+[42,'益','巽','震','上上','风雷相益，损上益下，越给越多。','把好处分给帮你的人，增长会自己来。'],
+[43,'夬','兑','乾','中','泽上于天，决然而行，一决则通。','公开表态、一次说清，但别赶尽杀绝。'],
+[44,'姤','乾','巽','中下','天下有风，不期而遇，一阴初生。','警惕突然靠近的人和机会，小患要早挡。'],
+[45,'萃','兑','坤','上','泽上于地，聚而成萃，人财都在汇聚。','借聚集之势办大事，先立规矩防乱。'],
+[46,'升','坤','巽','上','地中生木，柔顺上升，积小成高。','一点点往上长，别跳级，稳比快重要。'],
+[47,'困','兑','坎','下','泽无水困，处困而亨，唯守正可出。','少说话多撑住，等外部变化，别自乱阵脚。'],
+[48,'井','坎','巽','中上','木上有水，井养不穷，取之有度。','修好你的井，规则透明，别人自然来取。'],
+[49,'革','兑','离','上','泽中有火，二女相息，变革其时。','改之前先立信，时机成熟再动，动则彻底。'],
+[50,'鼎','离','巽','上上','木上有火，鼎烹养贤，格局已新。','把位置坐正，用对人，成就比个人功劳大。'],
+[51,'震','震','震','中','洊雷震动，惊而后定，恐惧修省。','突发时先稳住心神，震过之后立刻复盘。'],
+[52,'艮','艮','艮','中上','兼山艮止，时止则止，行止有度。','该停就停，把心收回来，别在移动中做决定。'],
+[53,'渐','巽','艮','上','山上有木，渐进有序，女归以时。','按步骤来，接受慢，慢就是稳。'],
+[54,'归妹','震','兑','中下','泽上有雷，少女出嫁，位置未正。','别图快而将就名分，条件谈清楚再进。'],
+[55,'丰','震','离','上','雷电皆至，丰大光明，盛极须防。','在最高点把事办完，同时准备退路。'],
+[56,'旅','离','艮','中下','山上有火，行旅在外，寄居无根。','客随主便，不争不占，先把关系处好。'],
+[57,'巽','巽','巽','中上','随风相入，柔顺渗透，申命行事。','用沟通代替强推，反复讲、慢慢渗。'],
+[58,'兑','兑','兑','中','丽泽相兑，喜悦相通，朋友讲习。','让人舒服的话多说，但别用讨好换短期利益。'],
+[59,'涣','巽','坎','中上','风行水上，涣然冰释，离散待聚。','把散掉的人心收回来，用共同目标重新聚拢。'],
+[60,'节','坎','兑','中上','泽上有水，节而有度，苦节不可守。','定规矩也要留余地，过度节制和放纵一样伤。'],
+[61,'中孚','巽','兑','上上','泽上有风，诚信中孚，感通天下。','以真心换真心，兑现承诺，别玩技巧。'],
+[62,'小过','震','艮','中下','山上有雷，小者过也，宜小事不宜大事。','做小事可以过一点，做大事务必保守。'],
+[63,'既济','坎','离','上','水在火上，事已成，唯防乱于既成。','收尾比分胜负更重要，把隐患一个个清掉。'],
+[64,'未济','离','坎','中','火在水上，事未成，物不可穷。','别急着定论，最后一段最难，谨慎就还有机会。']
+];
+
+var items = DATA.map(function(row){
+  var n=row[0], name=row[1], up=row[2], down=row[3], level=row[4], emblem=row[5], advice=row[6];
+  return {
+    n:n, name:name, up:up, down:down, level:level, emblem:emblem, advice:advice,
+    full: up===down ? (up+'为'+IMG[up]) : (IMG[up]+IMG[down]+name),
+    lines: BITS[down].concat(BITS[up])
+  };
+});
+
+/* ---------- 本地存储（file:// 下出错也不影响使用） ---------- */
+var store = {
+  get:function(k,d){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } },
+  set:function(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+var cfg = store.get('lsg.cfg', {auto:true, haptic:true, mode:'bars'});
+if(typeof cfg.auto!=='boolean') cfg.auto=true;
+if(typeof cfg.haptic!=='boolean') cfg.haptic=true;
+if(cfg.mode!=='names') cfg.mode='bars';
+var history = store.get('lsg.history', []);
+if(!Array.isArray(history)) history=[];
+
+/* ---------- 画布 ---------- */
+var N = 64, TAU = Math.PI*2, STEP = TAU/N;
+var canvas = document.getElementById('wheel');
+var ctx = canvas.getContext('2d');
+var size = 320, rotation = 0, settledIdx = null, spinning = false, lastIdx = -1;
+
+function palOf(it, i){
+  var p = PAL[it.up] || [0,0,70];
+  var dIdx = TRIG.indexOf(it.down);
+  var l = p[2] + (dIdx-3.5)*1.3;
+  if (l<52) l=52; if (l>84) l=84;
+  return { fill:'hsl('+p[0]+' '+p[1]+'% '+l.toFixed(1)+'%)' };
+}
+
+function layout(){
+  var w = document.getElementById('stage').clientWidth;
+  var h = window.innerHeight;
+  var s = Math.floor(Math.min(w, h*0.54, 460));
+  if (s < 200) s = Math.floor(Math.min(w, 200));
+  size = s;
+  canvas.style.width = s+'px';
+  canvas.style.height = s+'px';
+  var dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(s*dpr);
+  canvas.height = Math.round(s*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+
+function draw(){
+  var S = size, c = S/2, R = S/2 - 1;
+  var hole = R*0.32;
+  ctx.clearRect(0,0,S,S);
+
+  for (var i=0;i<N;i++){
+    var a0 = rotation + i*STEP - Math.PI/2 - STEP/2;
+    var a1 = a0 + STEP;
+    ctx.beginPath();
+    ctx.arc(c,c,R,a0,a1,false);
+    ctx.arc(c,c,hole,a1,a0,true);
+    ctx.closePath();
+    var isSel = (settledIdx === i);
+    ctx.globalAlpha = (settledIdx!==null && !isSel) ? 0.5 : 1;
+    ctx.fillStyle = isSel ? '#A83C32' : palOf(items[i], i).fill;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = 'rgba(251,247,236,.55)';
+    ctx.stroke();
+  }
+
+  drawMarks(c, R);
+
+  /* 中孔底纸 */
+  ctx.beginPath();
+  ctx.arc(c,c,hole,0,TAU);
+  ctx.fillStyle = '#FBF7EC';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(224,214,194,.9)';
+  ctx.stroke();
+
+  /* 选中强调 */
+  if (settledIdx !== null){
+    var a2 = rotation + settledIdx*STEP - Math.PI/2 - STEP/2;
+    ctx.beginPath();
+    ctx.arc(c,c,R,a2,a2+STEP,false);
+    ctx.arc(c,c,hole,a2+STEP,a2,true);
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(251,247,236,.96)';
+    ctx.stroke();
+    /* 盘内小三角，和顶部指针呼应 */
+    var am = a2 + STEP/2;
+    ctx.beginPath();
+    var r1 = R*0.955, r2 = R*0.995;
+    ctx.moveTo(c+Math.cos(am)*r2, c+Math.sin(am)*r2);
+    ctx.lineTo(c+Math.cos(am-0.016)*r1, c+Math.sin(am-0.016)*r1);
+    ctx.lineTo(c+Math.cos(am+0.016)*r1, c+Math.sin(am+0.016)*r1);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(36,31,26,.85)';
+    ctx.fill();
+  }
+}
+
+/* ---------- 盘面标记：卦象 / 卦名 ---------- */
+function drawMarks(c, R){
+  if (cfg.mode === 'names') drawNames(c, R);
+  else drawBars(c, R);
+}
+
+function drawBars(c, R){
+  var t = Math.max(1.2, R*0.0095);
+  var gap = t*1.55;
+  var pitch = t + gap;
+  var rc = R*0.76;                 /* 六爻整体中心半径 */
+  var len = Math.min(R*0.20, rc*STEP*0.78);
+  for (var j=0;j<N;j++){
+    var it = items[j];
+    var dim = (settledIdx!==null && settledIdx!==j);
+    var isSel = (settledIdx === j);
+    ctx.save();
+    ctx.translate(c,c);
+    ctx.rotate(rotation + j*STEP);
+    ctx.globalAlpha = dim ? 0.4 : 1;
+    ctx.fillStyle = isSel ? 'rgba(251,247,236,.97)' : 'rgba(36,31,26,.56)';
+    for (var L=0;L<6;L++){
+      /* L=0 是初爻，放最内侧；定盘顶部时正好初爻在下、上爻在上 */
+      var dy = -rc - (L-2.5)*pitch;
+      if (it.lines[L]){
+        ctx.fillRect(-len/2, dy - t/2, len, t);
+      } else {
+        var seg = (len - len*0.34)/2;
+        ctx.fillRect(-len/2, dy - t/2, seg, t);
+        ctx.fillRect(len/2 - seg, dy - t/2, seg, t);
+      }
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawNames(c, R){
+  var fs = Math.max(7, Math.min(R*0.058, R*0.78*STEP*0.92));
+  var rr = R*0.90;                 /* 外沿对齐，文字向内生长 */
+  ctx.textBaseline = 'middle';
+  for (var j=0;j<N;j++){
+    var it = items[j];
+    var mid = rotation + j*STEP - Math.PI/2;
+    var dim = (settledIdx!==null && settledIdx!==j);
+    var isSel = (settledIdx === j);
+    ctx.save();
+    ctx.fillStyle = isSel ? 'rgba(251,247,236,.97)' : 'rgba(36,31,26,'+(dim?0.26:0.82)+')';
+    ctx.font = (dim?'400 ':'600 ')+fs.toFixed(1)+'px "Kaiti SC","KaiTi","STKaiti","Noto Serif CJK SC",serif';
+    ctx.translate(c,c);
+    ctx.rotate(mid);
+    if (Math.cos(mid) >= 0){ ctx.translate(rr,0); ctx.textAlign='right'; }
+    else { ctx.rotate(Math.PI); ctx.translate(-rr,0); ctx.textAlign='left'; }
+    ctx.fillText(it.name, 0, 0);
+    ctx.restore();
+  }
+}
+
+/* ---------- 抽卦 ---------- */
+function randIdx(){
+  var a = new Uint32Array(1);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+  else a[0] = Math.floor(Math.random()*4294967296);
+  var k = a[0] % N;
+  if (k === lastIdx) k = (k + 1 + (a[0]>>>8) % (N-1)) % N;
+  return k;
+}
+
+function buzz(pattern){
+  if (!cfg.haptic) return;
+  if (navigator.vibrate) { try{ navigator.vibrate(pattern); }catch(e){} }
+}
+
+function spin(){
+  if (spinning) return;
+  spinning = true;
+  settledIdx = null;
+  goBtn.disabled = true;
+  resultName.textContent = '转动中…';
+  resultName.classList.remove('pop');
+  resultMeta.textContent = '六十四卦，随缘而定';
+  hideSheet(resultSheet);
+
+  var k = randIdx();
+  var target = -(k*STEP);
+  var turns = 4 + Math.floor(Math.random()*2);
+  var delta = ((target - rotation) % TAU + TAU) % TAU + TAU*turns;
+  var from = rotation, to = rotation + delta;
+  var dur = 3400 + Math.random()*700;
+  var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  buzz(10);
+
+  function frame(now){
+    var t = (now - t0) / dur;
+    if (t > 1) t = 1;
+    var e = 1 - Math.pow(1-t, 5);
+    rotation = from + (to - from) * e;
+    draw();
+    if (t < 1) requestAnimationFrame(frame);
+    else finish(k);
+  }
+  requestAnimationFrame(frame);
+}
+
+function finish(k){
+  rotation = ((rotation % TAU) + TAU) % TAU;
+  settledIdx = k;
+  lastIdx = k;
+  spinning = false;
+  goBtn.disabled = false;
+  draw();
+  showResult(k, true);
+  buzz([14, 40, 22]);
+}
+
+/* ---------- 结果展示 ---------- */
+var resultName = document.getElementById('resultName');
+var resultMeta = document.getElementById('resultMeta');
+var resultSheet = document.getElementById('resultSheet');
+var settingsSheet = document.getElementById('settingsSheet');
+var goBtn = document.getElementById('goBtn');
+var hexBox = document.getElementById('hexBox');
+
+function buildHex(lines){
+  hexBox.textContent = '';
+  for (var i=5;i>=0;i--){
+    var row = document.createElement('div');
+    row.className = 'hline';
+    if (lines[i]){
+      var b = document.createElement('div'); b.className='bar'; row.appendChild(b);
+    } else {
+      var b1 = document.createElement('div'); b1.className='bar';
+      var b2 = document.createElement('div'); b2.className='bar';
+      row.appendChild(b1); row.appendChild(b2);
+    }
+    hexBox.appendChild(row);
+  }
+}
+
+function showResult(k, animated){
+  var it = items[k];
+  resultName.textContent = it.full;
+  resultMeta.textContent = '第'+it.n+'卦 · '+it.name+'卦 · 上'+it.up+' 下'+it.down+' · '+it.level;
+  if (animated){
+    resultName.classList.remove('pop');
+    void resultName.offsetWidth;
+    resultName.classList.add('pop');
+  }
+  document.getElementById('cFull').textContent = it.full;
+  document.getElementById('cSub').textContent = '第'+it.n+'卦 · '+it.name+'卦 · 上'+it.up+' 下'+it.down;
+  var lv = document.getElementById('cLevel');
+  lv.textContent = it.level+'卦';
+  lv.style.background = LEVEL_COLOR[it.level] || '#4A6076';
+  document.getElementById('cEmblem').textContent = it.emblem;
+  document.getElementById('cAdvice').textContent = it.advice;
+  buildHex(it.lines);
+  return it;
+}
+
+function pushHistory(k){
+  history = history.filter(function(x){ return x !== k; });
+  history.unshift(k);
+  if (history.length > 10) history = history.slice(0,10);
+  store.set('lsg.history', history);
+  renderHistory();
+}
+
+function renderHistory(){
+  var box = document.getElementById('history');
+  var empty = document.getElementById('historyEmpty');
+  box.textContent = '';
+  if (!history.length){ empty.style.display=''; return; }
+  empty.style.display='none';
+  history.forEach(function(k){
+    var it = items[k];
+    if (!it) return;
+    var b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = it.name;
+    b.title = it.full;
+    b.addEventListener('click', function(){
+      settledIdx = k;
+      draw();
+      resultName.textContent = it.full;
+      resultMeta.textContent = '第'+it.n+'卦 · '+it.name+'卦 · 上'+it.up+' 下'+it.down+' · '+it.level;
+      showResult(k, false);
+      openSheet(resultSheet);
+    });
+    box.appendChild(b);
+  });
+}
+
+/* ---------- 抽屉 ---------- */
+function openSheet(el){ el.classList.add('on'); }
+function hideSheet(el){ el.classList.remove('on'); }
+
+goBtn.addEventListener('click', spin);
+canvas.addEventListener('click', spin);
+
+document.getElementById('closeBtn').addEventListener('click', function(){ hideSheet(resultSheet); });
+document.getElementById('againBtn').addEventListener('click', function(){
+  hideSheet(resultSheet);
+  setTimeout(spin, 180);
+});
+resultSheet.addEventListener('click', function(e){ if (e.target === resultSheet) hideSheet(resultSheet); });
+settingsSheet.addEventListener('click', function(e){ if (e.target === settingsSheet) hideSheet(settingsSheet); });
+
+function syncModeUI(){
+  var btns = document.querySelectorAll('.segbtn');
+  for (var i=0;i<btns.length;i++){
+    btns[i].classList.toggle('on', btns[i].getAttribute('data-mode') === cfg.mode);
+  }
+}
+(function(){
+  var btns = document.querySelectorAll('.segbtn');
+  for (var i=0;i<btns.length;i++){
+    btns[i].addEventListener('click', function(e){
+      cfg.mode = e.currentTarget.getAttribute('data-mode');
+      store.set('lsg.cfg', cfg);
+      syncModeUI();
+      draw();
+    });
+  }
+})();
+
+document.getElementById('settingsBtn').addEventListener('click', function(){
+  document.getElementById('cfgAuto').checked = !!cfg.auto;
+  document.getElementById('cfgHaptic').checked = !!cfg.haptic;
+  syncModeUI();
+  openSheet(settingsSheet);
+});
+document.getElementById('cfgAuto').addEventListener('change', function(e){
+  cfg.auto = e.target.checked; store.set('lsg.cfg', cfg);
+});
+document.getElementById('cfgHaptic').addEventListener('change', function(e){
+  cfg.haptic = e.target.checked; store.set('lsg.cfg', cfg);
+  if (cfg.haptic) buzz(16);
+});
+document.getElementById('clearBtn').addEventListener('click', function(){
+  history = [];
+  store.set('lsg.history', history);
+  renderHistory();
+});
+document.getElementById('okBtn').addEventListener('click', function(){ hideSheet(settingsSheet); });
+
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape'){ hideSheet(resultSheet); hideSheet(settingsSheet); }
+});
+
+/* ---------- 启动 ---------- */
+var resizeTimer = null;
+window.addEventListener('resize', function(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(layout, 120);
+});
+window.addEventListener('orientationchange', function(){ setTimeout(layout, 260); });
+
+layout();
+renderHistory();
+
+/* 抽完自动弹解读：放在 finish 之后，用延时避免打断落定动画的观感 */
+var origFinish = finish;
+finish = function(k){
+  origFinish(k);
+  pushHistory(k);
+  if (cfg.auto) setTimeout(function(){ openSheet(resultSheet); }, 420);
+};
+
+/* 直链：#中孚 / #乾为天 直接翻到该卦（方便收藏或分享某一卦） */
+if (location.hash && location.hash.length > 1){
+  (function(){
+    var want = decodeURIComponent(location.hash.slice(1));
+    for (var i=0;i<items.length;i++){
+      if (items[i].name === want || items[i].full === want){
+        (function(idx){
+          setTimeout(function(){
+            rotation = ((-(idx*STEP)) % TAU + TAU) % TAU;
+            settledIdx = idx; lastIdx = idx; draw();
+            showResult(idx, false); openSheet(resultSheet);
+          }, 260);
+        })(i);
+        break;
+      }
+    }
+  })();
+}
+})();
+</script>
+<script>
+/* PWA：仅在 http(s) 下注册 Service Worker（file:// 打开时静默跳过） */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
+
